@@ -182,6 +182,18 @@ details.more > .inner { padding: 0 16px 16px; display: flex; flex-direction: col
 .v3tools button { background: rgba(13, 19, 33, 0.88); color: #f1f4f8; border-color: transparent; }
 .v3msg { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: #33403a; }
 
+.edittools {
+  position: absolute; z-index: 950; left: 14px; right: 14px; top: 14px; max-width: 520px; padding: 12px;
+  background: rgba(13, 19, 33, 0.92); color: #f1f4f8; border-radius: 12px; display: flex; flex-direction: column; gap: 8px;
+  backdrop-filter: blur(6px);
+}
+.et-row { display: flex; gap: 10px; align-items: center; }
+.et-row b { font-size: 15px; margin-right: auto; }
+.edittools button.primary { padding: 9px 14px; font-size: 13px; }
+.et-hint { font-size: 12.5px; color: #b9c3d4; line-height: 1.45; }
+.vtx.tv { border-color: var(--mass); border-width: 3px; }
+.mid.tm { border-color: var(--mass); }
+
 /* Map handles */
 .vtx { background: #fff; border: 2px solid var(--tape); border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,.4); }
 .vtx.anchor { background: var(--grid); border-color: #000; border-radius: 2px; }
@@ -263,6 +275,9 @@ h3.sub { margin: 0; font-size: 14px; font-weight: 700; }
   .sheet-body { overflow: visible; padding: 22px 16px 24px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
   .sheet-nav { position: sticky; bottom: 0; z-index: 1000; padding-left: 16px; padding-right: 16px; }
   .step h1 { font-size: 23px; }
+  .edittools { left: 10px; right: 56px; top: 10px; padding: 10px; gap: 6px; }
+  .et-row b { font-size: 14px; }
+  .et-hint { font-size: 12px; }
 }
 @media (max-width: 420px) {
   .two { grid-template-columns: 1fr; }
@@ -294,9 +309,13 @@ h3.sub { margin: 0; font-size: 14px; font-weight: 700; }
     <div class="mapwrap" id="mapwrap">
       <div id="map"></div>
       <div id="view3d" hidden>
-        <div class="v3tools"><button type="button" id="recenterBtn">Recenter</button></div>
+        <div class="v3tools"><button type="button" id="reshapeBtn" hidden>Reshape</button><button type="button" id="recenterBtn">Recenter</button></div>
       </div>
       <div class="hud" id="hud" hidden></div>
+      <div class="edittools" id="editTools" hidden>
+        <div class="et-row"><b id="etTitle">Reshaping</b><button type="button" class="primary" id="etDone">Done</button></div>
+        <span class="et-hint">Drag corners to reshape · drag a midpoint to add a corner · long-press or right-click to remove one. Dashed line: tier below.</span>
+      </div>
       <div class="viewtoggle" role="group" aria-label="View">
         <button type="button" data-view="map" aria-pressed="true">Map</button>
         <button type="button" data-view="3d" aria-pressed="false">3D</button>
@@ -416,27 +435,21 @@ h3.sub { margin: 0; font-size: 14px; font-weight: 700; }
 
             <div class="card">
               <h3 class="sub">Shape <span id="activeName">tier</span></h3>
-              <p class="hint">Select a tier above, or tap it in 3D, then reshape it.</p>
-              <button class="toggle" id="paintBtn" type="button" aria-pressed="false">Edit cells on map</button>
-              <p class="hint" id="paintHint" hidden></p>
-              <div class="arrows" role="group" aria-label="Trim one row of cells from a side">
-                <button type="button" data-di="0" data-dj="1" title="Trim one row from this side"><span>↑</span></button>
-                <button type="button" data-di="0" data-dj="-1" title="Trim one row from this side"><span>↓</span></button>
-                <button type="button" data-di="-1" data-dj="0" title="Trim one row from this side"><span>←</span></button>
-                <button type="button" data-di="1" data-dj="0" title="Trim one row from this side"><span>→</span></button>
-              </div>
-              <p class="hint">Arrows trim one row from the side they point to on the map.</p>
+              <p class="hint">Each tier has its own outline, just like the site boundary. Drag its corners on the map, drag a midpoint to add a corner, and long-press or right-click a corner to remove it.</p>
+              <button class="primary" id="paintBtn" type="button">Reshape on the map</button>
               <div class="row">
-                <button class="grow" id="insetBtn" type="button">Inset all sides</button>
-                <button class="grow" id="expandBtn" type="button">Expand all sides</button>
+                <button class="grow" id="insetBtn" type="button">Set back 1 m</button>
+                <button class="grow" id="expandBtn" type="button">Push out 1 m</button>
               </div>
               <div class="row">
-                <button class="grow" id="copyBelowBtn" type="button">Copy tier below</button>
+                <button class="grow" id="copyBelowBtn" type="button">Match tier below</button>
                 <button class="grow" id="resetTierBtn" type="button">Fill the site</button>
               </div>
+              <label class="check"><input type="checkbox" id="snapChk" checked> Snap corners to the metre grid</label>
               <div class="legend">
-                <span><i class="sw" style="background:var(--mass)"></i>Selected tier on the map</span>
-                <span><i class="sw" style="background:var(--below);border:1px solid #888"></i>Tier below</span>
+                <span><i class="sw" style="background:var(--mass)"></i>Selected tier</span>
+                <span><i class="sw" style="background:transparent;border:2px dashed #888"></i>Tier below</span>
+                <span><i class="sw" style="background:var(--tape)"></i>Site boundary</span>
               </div>
             </div>
 
@@ -710,6 +723,7 @@ function frameFrom(r) {
   const ou = r.offU, ov = r.offV;
   return {
     xy: (ll) => [(ll.lng - lon0) * mLon, (ll.lat - lat0) * mLat],
+    fromXY: (x, y) => L.latLng(lat0 + y / mLat, lon0 + x / mLon),
     // grid coordinates to local metres (x east, y north) from the anchor corner
     toXY(U, V) {
       const u = (U + ou) * k, v = (V + ov) * k;
@@ -1268,94 +1282,139 @@ $("#csvBtn").addEventListener("click", () => {
 });
 
 /* ---------- massing: data ---------- */
-// A massing is a stack of tiers. Each tier is a set of grid cells extruded through a number of floors.
-// Cells are stored in the grid they were drawn on (t.src + t.ref) and resampled onto the current grid
-// (t.cells), so moving corners or changing the grid never compounds rounding errors.
+// A massing is a stack of tiers. Each tier is an outline (corners in lat/lng) extruded through a number of floors.
+// A tier with no outline of its own follows the site boundary.
 const mass = { on: false, tiers: [], active: 0, painting: false, cur: null, view: "map" };
-const ck = (i, j) => i + "," + j;
-const pk = (k) => { const c = k.indexOf(","); return [+k.slice(0, c), +k.slice(c + 1)]; };
-const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 function clampInt(v, lo, hi, d) { v = Math.round(+v); return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; }
 function clampNum(v, lo, hi, d) { v = +v; return isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v * 100) / 100)) : d; }
-function newTier(floors, fh, auto) { return { floors, fh, auto, src: new Set(), ref: null, cells: new Set() }; }
+function newTier(floors, fh, poly) { return { floors, fh, poly: poly ? poly.map((p) => L.latLng(p.lat, p.lng)) : null }; }
 function curRef() {
   const a = state.pts[state.anchor] || state.pts[0];
   return { lat: a.lat, lng: a.lng, angle: state.angle, cell: state.cell, offU: state.offU, offV: state.offV };
 }
-const sameRef = (a, b) => !!a && !!b && a.lat === b.lat && a.lng === b.lng && a.angle === b.angle &&
-  a.cell === b.cell && a.offU === b.offU && a.offV === b.offV;
-
+function tierPoly(ti) { const t = mass.tiers[ti]; return t && t.poly ? t.poly : state.pts; }
+// Corners in local metres, anticlockwise
+function tierXY(ti, F) {
+  let P = tierPoly(ti).map((ll) => F.xy(ll));
+  if (shoelace(P) < 0) P = P.slice().reverse();
+  return P;
+}
+function tierArea(ti) {
+  if (!state.closed || state.pts.length < 3 || tierPoly(ti).length < 3) return 0;
+  return Math.abs(shoelace(tierPoly(ti).map(makeFrame().xy)));
+}
 let massWarn = "";
-function autoCells() {
-  const out = new Set();
-  if (G.full > MAX_MASS) { massWarn = `The boundary holds ${nf(G.full)} cells at ${cellLabel()}. Massing works up to ${nf(MAX_MASS)} cells per tier, so use a bigger cell size.`; return out; }
-  eachCell(G, (c) => { if (c.full) out.add(ck(c.i, c.j)); });
-  return out;
-}
-function resample(src, ref, Fn) {
-  const out = new Set();
-  if (!src.size) return out;
-  const Fo = frameFrom(ref);
-  let i0 = Infinity, i1 = -Infinity, j0 = Infinity, j1 = -Infinity;
-  for (const k of src) { const [i, j] = pk(k); i0 = Math.min(i0, i); i1 = Math.max(i1, i); j0 = Math.min(j0, j); j1 = Math.max(j1, j); }
-  let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
-  for (const [u, v] of [[i0, j0], [i1 + 1, j0], [i0, j1 + 1], [i1 + 1, j1 + 1]]) {
-    const ll = Fo.toLL(u, v), g = Fn.toG({ lat: ll[0], lng: ll[1] });
-    a = Math.min(a, g[0]); b = Math.max(b, g[0]); c = Math.min(c, g[1]); d = Math.max(d, g[1]);
-  }
-  const A = Math.floor(a), B = Math.ceil(b), Cc = Math.floor(c), D = Math.ceil(d);
-  if ((B - A + 1) * (D - Cc + 1) > 2e6) { massWarn = "The grid changed too much to carry the tier shapes across. Use Fill boundary to start a tier again."; return out; }
-  for (let j = Cc; j <= D; j++) for (let i = A; i <= B; i++) {
-    const ll = Fn.toLL(i + 0.5, j + 0.5), g = Fo.toG({ lat: ll[0], lng: ll[1] });
-    if (src.has(ck(Math.floor(g[0]), Math.floor(g[1])))) out.add(ck(i, j));
-    if (out.size > MAX_MASS) break;
-  }
-  return out;
-}
-// Fix a tier's current cells as its source before editing it
-function commit(t) {
-  t.cells = new Set(t.cells);
-  t.src = t.cells; t.ref = Object.assign({}, mass.cur); t.auto = false;
-}
 function massSync() {
-  massWarn = "";
-  mass.cur = G && !G.tooBig ? curRef() : null;
-  if (mass.on) {
-    let auto = null;
-    for (const t of mass.tiers) {
-      if (!mass.cur) t.cells = new Set();
-      else if (t.auto) { if (!auto) auto = autoCells(); t.cells = new Set(auto); }
-      else if (t.ref && sameRef(t.ref, mass.cur)) t.cells = t.src;
-      else if (t.ref) t.cells = resample(t.src, t.ref, G.F);
-      else t.cells = new Set();
-    }
-  }
+  mass.cur = state.closed && state.pts.length >= 3 ? curRef() : null;
   drawMassLayers(); updateMassStats(); schedule3D(); wizardSync();
 }
 function massResetForNewSite() {
   if (!mass.on) return;
   const t0 = mass.tiers[0];
-  mass.tiers = [newTier(t0 ? t0.floors : 3, t0 ? t0.fh : 3.5, true)];
+  mass.tiers = [newTier(t0 ? t0.floors : 4, t0 ? t0.fh : 3.2, null)];
   mass.active = 0;
   renderTierList();
 }
 function tierBase(ti) { let h = 0; for (let k = 0; k < ti; k++) h += mass.tiers[k].floors * mass.tiers[k].fh; return h; }
-const allowed = (i, j) => !!(G && !G.tooBig && cellAt(G, i + 0.5, j + 0.5));
-
-/* ---------- massing: map layers ---------- */
-const belowL = L.polygon([], { renderer: canvasR, stroke: false, fillColor: C.below, fillOpacity: 0.3, interactive: false }).addTo(map);
-const activeL = L.polygon([], { renderer: canvasR, stroke: false, fillColor: C.mass, fillOpacity: 0.45, interactive: false }).addTo(map);
-haloL.bringToFront(); gridL.bringToFront();
-function cellShapes(S, F) {
+// Move every edge inwards by d metres (outwards when d < 0), joining the new edges at their crossings
+function offsetXY(P, d) {
+  const n = P.length, lines = [];
+  for (let k = 0; k < n; k++) {
+    const a = P[k], b = P[(k + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len * d, ny = dx / len * d;
+    lines.push([a[0] + nx, a[1] + ny, b[0] + nx, b[1] + ny]);
+  }
   const out = [];
-  for (const k of S) { const [i, j] = pk(k); out.push([[F.toLL(i, j), F.toLL(i + 1, j), F.toLL(i + 1, j + 1), F.toLL(i, j + 1)]]); }
+  for (let k = 0; k < n; k++) {
+    const p = lines[(k + n - 1) % n], q = lines[k];
+    const d1x = p[2] - p[0], d1y = p[3] - p[1], d2x = q[2] - q[0], d2y = q[3] - q[1];
+    const den = d1x * d2y - d1y * d2x;
+    if (Math.abs(den) < 1e-9) { out.push([q[0], q[1]]); continue; }
+    const t = ((q[0] - p[0]) * d2y - (q[1] - p[1]) * d2x) / den;
+    out.push([p[0] + t * d1x, p[1] + t * d1y]);
+  }
   return out;
 }
+function offsetPoly(ti, d) {
+  const F = makeFrame(), P = tierXY(ti, F), Q = offsetXY(P, d), a0 = shoelace(P), a1 = shoelace(Q);
+  if (!(a1 > 1) || (d > 0 && a1 >= a0)) return null;
+  // reject results whose edges flipped direction (the shape folded over itself)
+  for (let k = 0; k < P.length; k++) {
+    const p = P[k], p2 = P[(k + 1) % P.length], q = Q[k], q2 = Q[(k + 1) % Q.length];
+    if ((p2[0] - p[0]) * (q2[0] - q[0]) + (p2[1] - p[1]) * (q2[1] - q[1]) < 0) return null;
+  }
+  return Q.map(([x, y]) => F.fromXY(x, y));
+}
+
+/* ---------- massing: map layers and corner handles ---------- */
+const tierBelowL = L.polygon([], { color: "#ffffff", weight: 2, dashArray: "6 6", fill: false, interactive: false }).addTo(map);
+const tierActiveL = L.polygon([], { color: C.mass, weight: 3, fillColor: C.mass, fillOpacity: 0.22, interactive: false }).addTo(map);
+const tierVtxL = L.layerGroup().addTo(map);
+const tierMidL = L.layerGroup().addTo(map);
+let tierDragging = false;
+function tierEditing() { return mass.on && step === 2 && mass.view === "map" && !!mass.cur && !state.drawing; }
 function drawMassLayers() {
-  if (!mass.on || !mass.cur || !mass.tiers.length) { activeL.setLatLngs([]); belowL.setLatLngs([]); return; }
-  const t = mass.tiers[mass.active], b = mass.tiers[mass.active - 1];
-  activeL.setLatLngs(cellShapes(t.cells, G.F));
-  belowL.setLatLngs(b ? cellShapes(b.cells, G.F) : []);
+  if (!mass.on || !mass.cur || step !== 2 || !mass.tiers.length) { tierActiveL.setLatLngs([]); tierBelowL.setLatLngs([]); return; }
+  tierActiveL.setLatLngs(tierPoly(mass.active));
+  tierBelowL.setLatLngs(mass.active > 0 ? tierPoly(mass.active - 1) : []);
+}
+function snapLL(ll) {
+  if (!$("#snapChk").checked || !G || G.tooBig) return L.latLng(ll.lat, ll.lng);
+  const g = G.F.toG(ll), r = G.F.toLL(Math.round(g[0]), Math.round(g[1]));
+  return L.latLng(r[0], r[1]);
+}
+// The tier gets its own outline the first time its corners are moved
+function ownPoly(t) { if (!t.poly) t.poly = state.pts.map((p) => L.latLng(p.lat, p.lng)); return t.poly; }
+let tierRaf = 0;
+function scheduleTierDraw() {
+  if (tierRaf) return;
+  tierRaf = requestAnimationFrame(() => { tierRaf = 0; drawMassLayers(); updateMassStats(); });
+}
+const tierIcon = L.divIcon({ className: "vtx tv", iconSize: [18, 18] });
+function buildTierHandles() {
+  tierVtxL.clearLayers(); tierMidL.clearLayers();
+  updateEditTools();
+  if (!tierEditing()) return;
+  const t = mass.tiers[mass.active], pts = tierPoly(mass.active), n = pts.length, F = makeFrame();
+  pts.forEach((p, k) => {
+    const m = L.marker(p, { icon: tierIcon, draggable: true, keyboard: false, title: "Drag to move this corner" });
+    m.on("dragstart", () => { tierDragging = true; ownPoly(t); tierMidL.clearLayers(); });
+    m.on("drag", (e) => { t.poly[k] = snapLL(e.target.getLatLng()); scheduleTierDraw(); });
+    m.on("dragend", () => { tierDragging = false; buildTierHandles(); afterEdit(); });
+    m.on("contextmenu", (e) => {
+      L.DomEvent.preventDefault(e.originalEvent || e);
+      if (pts.length <= 3) return;
+      ownPoly(t).splice(k, 1);
+      buildTierHandles(); afterEdit();
+    });
+    tierVtxL.addLayer(m);
+  });
+  for (let k = 0; k < n; k++) {
+    const a = pts[k], b = pts[(k + 1) % n], A = F.xy(a), B = F.xy(b);
+    const mid = L.latLng((a.lat + b.lat) / 2, (a.lng + b.lng) / 2);
+    const icon = L.divIcon({ className: "mid tm", iconSize: [12, 12], html: `<span class="len">${fmtLen(Math.hypot(B[0] - A[0], B[1] - A[1]))}</span>` });
+    const m = L.marker(mid, { icon, draggable: true, keyboard: false, title: "Drag to add a corner" });
+    let inserted = false;
+    m.on("dragstart", () => {
+      tierDragging = true;
+      ownPoly(t).splice(k + 1, 0, snapLL(m.getLatLng())); inserted = true;
+      tierVtxL.clearLayers();
+      tierMidL.eachLayer((o) => { if (o !== m) tierMidL.removeLayer(o); });
+    });
+    m.on("drag", (e) => { if (inserted) { t.poly[k + 1] = snapLL(e.target.getLatLng()); scheduleTierDraw(); } });
+    m.on("dragend", () => { tierDragging = false; buildTierHandles(); afterEdit(); });
+    tierMidL.addLayer(m);
+  }
+}
+function updateEditTools() {
+  const on = tierEditing();
+  $("#editTools").hidden = !on;
+  if (on) {
+    $("#etTitle").textContent = "Reshaping " + tierLabel(mass.active);
+    hideHud();
+  }
+  $("#reshapeBtn").hidden = !(mass.on && step === 2);
+  $("#reshapeBtn").textContent = "Reshape " + tierLabel(mass.active);
 }
 
 /* ---------- massing: panel ---------- */
@@ -1385,6 +1444,7 @@ function renderTierList() {
   }
   markActive();
   updateMassStats();
+  buildTierHandles();
 }
 function markActive() {
   document.querySelectorAll("#tierList li").forEach((li) => {
@@ -1397,38 +1457,29 @@ function updateMassStats() {
   const msg = $("#massMsg");
   msg.textContent = massWarn; msg.hidden = !massWarn;
   if (!mass.on) return;
-  const k2 = state.cell * state.cell;
   let floors = 0, gfa = 0;
   mass.tiers.forEach((t, ti) => {
-    const per = t.cells.size * k2, first = floors + 1;
+    const per = tierArea(ti), first = floors + 1;
     floors += t.floors; gfa += per * t.floors;
     const li = $(`#tierList li[data-ti="${ti}"] [data-meta]`);
     if (li) li.textContent = `${t.floors === 1 ? "Floor " + first : "Floors " + first + "–" + floors} · ${nf(per, per < 100 ? 1 : 0)} m² each`;
   });
-  const h = tierBase(mass.tiers.length);
-  let site = 0;
-  if (mass.cur) { const F = G.F; site = Math.abs(shoelace(state.pts.map(F.xy))); }
-  const foot = mass.tiers[0] ? mass.tiers[0].cells.size * k2 : 0;
+  const h = tierBase(mass.tiers.length), site = siteArea(), foot = mass.tiers[0] ? tierArea(0) : 0;
   $("#msHeight").textContent = nf(h, 1) + " m";
   $("#msFloors").textContent = nf(floors);
   $("#msGfa").textContent = fmtArea(gfa);
   $("#msFoot").textContent = fmtArea(foot);
   $("#msCover").textContent = site ? nf(100 * foot / site, 1) + " %" : "–";
   $("#msFar").textContent = site ? nf(gfa / site, 2) : "–";
+  $("#msGfaShort").textContent = nf(gfa) + " m²";
   if (mass.view === "3d") show3DHud();
 }
-function afterEdit() { drawMassLayers(); updateMassStats(); schedule3D(); save(); }
-function editActive(fn) {
-  const t = mass.tiers[mass.active];
-  if (!t || !mass.cur) return;
-  commit(t); fn(t.cells); afterEdit();
-}
+function afterEdit() { massWarn = ""; drawMassLayers(); updateMassStats(); schedule3D(); wizardSync(); save(); }
 function selectTier(ti) {
   if (ti === mass.active || ti < 0 || ti >= mass.tiers.length) return;
   mass.active = ti;
-  markActive(); drawMassLayers(); schedule3D(); save();
+  markActive(); drawMassLayers(); buildTierHandles(); schedule3D(); save();
   if (mass.view === "3d") show3DHud();
-  if (mass.painting) showPaintHud();
 }
 
 $("#massStart").addEventListener("click", () => {
@@ -1436,18 +1487,14 @@ $("#massStart").addEventListener("click", () => {
   createMassing(); save();
   setView("3d");
 });
-$("#massClear").addEventListener("click", () => {
-  setPaint(false);
-  createMassing(); save();
-});
+$("#massClear").addEventListener("click", () => { createMassing(); save(); });
 $("#addTier").addEventListener("click", () => {
-  const top = mass.tiers[mass.tiers.length - 1];
-  const t = newTier(3, top.fh, false);
-  if (mass.cur) { t.cells = new Set(top.cells); t.src = t.cells; t.ref = Object.assign({}, mass.cur); }
-  mass.tiers.push(t);
+  const below = mass.tiers.length - 1, top = mass.tiers[below];
+  // start 3 m in from the tier below, or as a copy if it's too small to set back
+  const poly = offsetPoly(below, 3) || tierPoly(below);
+  mass.tiers.push(newTier(3, top.fh, poly));
   mass.active = mass.tiers.length - 1;
   renderTierList(); afterEdit();
-  if (mass.painting) showPaintHud();
 });
 $("#tierList").addEventListener("click", (e) => {
   const li = e.target.closest("li.tier"); if (!li) return;
@@ -1463,105 +1510,42 @@ $("#tierList").addEventListener("click", (e) => {
     li.querySelector(".floors").value = t.floors;
   }
   if (ti !== mass.active) selectTier(ti);
-  if (act) { updateMassStats(); schedule3D(); save(); }
+  if (act) afterEdit();
 });
 $("#tierList").addEventListener("change", (e) => {
   const li = e.target.closest("li.tier"); if (!li) return;
   const t = mass.tiers[+li.dataset.ti];
   if (e.target.classList.contains("floors")) { t.floors = clampInt(e.target.value, 1, 200, t.floors); e.target.value = t.floors; }
   else if (e.target.classList.contains("fh")) { t.fh = clampNum(e.target.value, 2, 12, t.fh); e.target.value = t.fh; }
-  updateMassStats(); schedule3D(); save();
+  afterEdit();
 });
-document.querySelectorAll(".arrows button").forEach((b) => b.addEventListener("click", () => {
-  const di = +b.dataset.di, dj = +b.dataset.dj;
-  editActive((S) => {
-    const gone = [];
-    for (const k of S) { const [i, j] = pk(k); if (!S.has(ck(i + di, j + dj))) gone.push(k); }
-    gone.forEach((k) => S.delete(k));
-  });
-}));
-$("#insetBtn").addEventListener("click", () => editActive((S) => {
-  const gone = [];
-  for (const k of S) { const [i, j] = pk(k); if (!N4.every(([a, b]) => S.has(ck(i + a, j + b)))) gone.push(k); }
-  gone.forEach((k) => S.delete(k));
-}));
-$("#expandBtn").addEventListener("click", () => editActive((S) => {
-  const add = [];
-  for (const k of S) {
-    const [i, j] = pk(k);
-    for (const [a, b] of N4) { const n = ck(i + a, j + b); if (!S.has(n) && allowed(i + a, j + b)) add.push(n); }
-  }
-  add.forEach((k) => S.add(k));
-}));
+function shiftActive(d) {
+  const t = mass.tiers[mass.active]; if (!t || !mass.cur) return;
+  const p = offsetPoly(mass.active, d);
+  if (!p) { massWarn = d > 0 ? "This tier is too small to set back any further." : "This shape can't be pushed out evenly. Drag its corners instead."; updateMassStats(); return; }
+  t.poly = p; afterEdit(); buildTierHandles();
+}
+$("#insetBtn").addEventListener("click", () => shiftActive(1));
+$("#expandBtn").addEventListener("click", () => shiftActive(-1));
 $("#copyBelowBtn").addEventListener("click", () => {
-  const b = mass.tiers[mass.active - 1]; if (!b) return;
-  editActive((S) => { S.clear(); b.cells.forEach((k) => S.add(k)); });
+  const t = mass.tiers[mass.active]; if (!t || mass.active === 0) return;
+  t.poly = tierPoly(mass.active - 1).map((p) => L.latLng(p.lat, p.lng));
+  afterEdit(); buildTierHandles();
 });
 $("#resetTierBtn").addEventListener("click", () => {
   const t = mass.tiers[mass.active]; if (!t) return;
-  t.auto = true; t.ref = null; t.src = new Set();
-  massSync(); save();
+  t.poly = null; afterEdit(); buildTierHandles();
 });
 
-/* ---------- massing: editing cells on the map ---------- */
-function showPaintHud() {
-  showHud(`<b>Editing ${tierLabel(mass.active)}.</b> Tap or drag across cells to add or remove them. Pinch to zoom. Press <b>Done editing</b> when finished.`);
-}
+/* ---------- massing: reshaping on the map ---------- */
 function setPaint(on) {
-  if (on && (!mass.on || !mass.cur || state.drawing)) return;
-  if (on && mass.view === "3d") setView("map");
-  mass.painting = on;
-  if (on) map.dragging.disable(); else map.dragging.enable();
-  $("#mapwrap").classList.toggle("painting", on);
-  const b = $("#paintBtn");
-  b.setAttribute("aria-pressed", String(on));
-  b.textContent = on ? "Done editing" : "Edit cells on map";
-  if (on) { buildHandles(); hoverL.setLatLngs([]); showPaintHud(); }
-  else { stroke = null; buildHandles(); if (!state.drawing) hideHud(); }
+  if (!on || !mass.on || !mass.cur || state.drawing) return;
+  setView("map");
+  if (window.matchMedia("(max-width: 860px)").matches) window.scrollTo({ top: 0, behavior: "smooth" });
 }
-$("#paintBtn").addEventListener("click", () => setPaint(!mass.painting));
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && mass.painting) setPaint(false); });
-
-const mapEl = $("#map");
-const downPointers = new Set();
-let stroke = null, paintRaf = 0;
-function paintCell(i, j) {
-  if (!stroke || !allowed(i, j)) return;
-  const S = mass.tiers[mass.active].cells, k = ck(i, j);
-  if (stroke.add === null) stroke.add = !S.has(k);   // the first cell touched decides add or remove
-  if (stroke.add) S.add(k); else S.delete(k);
-}
-function schedulePaintDraw() {
-  if (paintRaf) return;
-  paintRaf = requestAnimationFrame(() => { paintRaf = 0; drawMassLayers(); updateMassStats(); });
-}
-function endStroke() {
-  if (!stroke) return;
-  stroke = null;
-  drawMassLayers(); updateMassStats(); schedule3D(); save();
-}
-mapEl.addEventListener("pointerdown", (e) => {
-  if (!mass.painting) return;
-  downPointers.add(e.pointerId);
-  if (downPointers.size > 1) { endStroke(); return; }   // second finger: pinch zoom, stop painting
-  if (e.pointerType === "mouse" && e.button !== 0) return;
-  if (e.target.closest && e.target.closest(".leaflet-control")) return;
-  if (!G || G.tooBig || !mass.cur) return;
-  const g = G.F.toG(map.mouseEventToLatLng(e));
-  commit(mass.tiers[mass.active]);
-  stroke = { add: null, last: g };
-  paintCell(Math.floor(g[0]), Math.floor(g[1])); schedulePaintDraw();
-}, true);
-mapEl.addEventListener("pointermove", (e) => {
-  if (!stroke || downPointers.size !== 1) return;
-  const g = G.F.toG(map.mouseEventToLatLng(e));
-  traverse(stroke.last, g, paintCell);
-  stroke.last = g;
-  schedulePaintDraw();
-}, true);
-const pointerEnd = (e) => { downPointers.delete(e.pointerId); endStroke(); };
-window.addEventListener("pointerup", pointerEnd);
-window.addEventListener("pointercancel", pointerEnd);
+$("#paintBtn").addEventListener("click", () => setPaint(true));
+$("#reshapeBtn").addEventListener("click", () => setPaint(true));
+$("#etDone").addEventListener("click", () => setView("3d"));
 
 /* ---------- massing: 3D view ---------- */
 const V3 = { ready: false, failed: false, framed: false, userMoved: false, raf: 0, ground: null, groundKey: "" };
@@ -1639,38 +1623,32 @@ function schedule3D() {
   if (!V3.ready || mass.view !== "3d" || V3.raf) return;
   V3.raf = requestAnimationFrame(() => { V3.raf = 0; build3D(); });
 }
-function tierQuads(ti, F, emit) {
-  const T = mass.tiers, t = T[ti], S = t.cells, z0 = tierBase(ti), z1 = z0 + t.floors * t.fh;
-  const up = T[ti + 1] ? T[ti + 1].cells : null, dn = ti > 0 ? T[ti - 1].cells : null;
-  const P = (U, V, h) => { const p = F.toXY(U, V); return [p[0], h, -p[1]]; };
-  for (const k of S) {
-    const [i, j] = pk(k);
-    if (!up || !up.has(k)) emit([P(i, j, z1), P(i + 1, j, z1), P(i + 1, j + 1, z1), P(i, j + 1, z1)]);
-    if (dn && !dn.has(k)) emit([P(i, j + 1, z0), P(i + 1, j + 1, z0), P(i + 1, j, z0), P(i, j, z0)]);
-    if (!S.has(ck(i + 1, j))) emit([P(i + 1, j, z0), P(i + 1, j + 1, z0), P(i + 1, j + 1, z1), P(i + 1, j, z1)]);
-    if (!S.has(ck(i - 1, j))) emit([P(i, j + 1, z0), P(i, j, z0), P(i, j, z1), P(i, j + 1, z1)]);
-    if (!S.has(ck(i, j + 1))) emit([P(i + 1, j + 1, z0), P(i, j + 1, z0), P(i, j + 1, z1), P(i + 1, j + 1, z1)]);
-    if (!S.has(ck(i, j - 1))) emit([P(i, j, z0), P(i + 1, j, z0), P(i + 1, j, z1), P(i, j, z1)]);
+// Triangles for a tier: walls, roof, and an underside where it overhangs
+function tierFaces(ti, F, tri) {
+  const t = mass.tiers[ti], P = tierXY(ti, F), n = P.length, z0 = tierBase(ti), z1 = z0 + t.floors * t.fh;
+  if (n < 3) return;
+  const V = (p, h) => [p[0], h, -p[1]];
+  for (let k = 0; k < n; k++) {
+    const a = P[k], b = P[(k + 1) % n];
+    tri(V(a, z0), V(b, z0), V(b, z1)); tri(V(a, z0), V(b, z1), V(a, z1));
+  }
+  const faces = THREE.ShapeUtils.triangulateShape(P.map((p) => new THREE.Vector2(p[0], p[1])), []);
+  for (let [i, j, k] of faces) {
+    const A = P[i], B = P[j], Cc = P[k];
+    if ((B[0] - A[0]) * (Cc[1] - A[1]) - (B[1] - A[1]) * (Cc[0] - A[0]) < 0) [j, k] = [k, j];
+    tri(V(P[i], z1), V(P[j], z1), V(P[k], z1));
+    if (ti > 0) tri(V(P[i], z0), V(P[k], z0), V(P[j], z0));
   }
 }
-// Floor lines around each tier's walls, plus vertical lines at its corners
+// Floor lines around each tier, plus vertical lines at its corners
 function tierEdges(ti, F, seg) {
-  const t = mass.tiers[ti], S = t.cells, z0 = tierBase(ti), n = t.floors, fh = t.fh;
-  const P = (U, V, h) => { const p = F.toXY(U, V); return [p[0], h, -p[1]]; };
-  const corners = new Map();
-  const mark = (u, v, dir) => { const key = ck(u, v); corners.set(key, (corners.get(key) || 0) | dir); };
-  const wall = (u0, v0, u1, v1, dir) => {
-    for (let f = 0; f <= n; f++) seg(P(u0, v0, z0 + f * fh), P(u1, v1, z0 + f * fh));
-    mark(u0, v0, dir); mark(u1, v1, dir);
-  };
-  for (const k of S) {
-    const [i, j] = pk(k);
-    if (!S.has(ck(i + 1, j))) wall(i + 1, j, i + 1, j + 1, 2);
-    if (!S.has(ck(i - 1, j))) wall(i, j, i, j + 1, 2);
-    if (!S.has(ck(i, j + 1))) wall(i, j + 1, i + 1, j + 1, 1);
-    if (!S.has(ck(i, j - 1))) wall(i, j, i + 1, j, 1);
+  const t = mass.tiers[ti], P = tierXY(ti, F), n = P.length, z0 = tierBase(ti), z1 = z0 + t.floors * t.fh;
+  const V = (p, h) => [p[0], h, -p[1]];
+  for (let k = 0; k < n; k++) {
+    const a = P[k], b = P[(k + 1) % n];
+    for (let f = 0; f <= t.floors; f++) seg(V(a, z0 + f * t.fh), V(b, z0 + f * t.fh));
+    seg(V(a, z0), V(a, z1));
   }
-  for (const [key, m] of corners) if (m === 3) { const [u, v] = pk(key); seg(P(u, v, z0), P(u, v, z0 + n * fh)); }
 }
 function clear3DGroup() {
   for (const o of V3.group.children.slice()) {
@@ -1688,15 +1666,15 @@ function build3D() {
   clear3DGroup();
   const has = state.closed && state.pts.length >= 3;
   if (!has) { render3D(); return; }
-  const F = G && !G.tooBig ? G.F : makeFrame();
+  const F = makeFrame();
   // massing
   let bx0 = Infinity, bx1 = -Infinity, bz0 = Infinity, bz1 = -Infinity, top = 0;
   const grow = (p) => { bx0 = Math.min(bx0, p[0]); bx1 = Math.max(bx1, p[0]); bz0 = Math.min(bz0, p[2]); bz1 = Math.max(bz1, p[2]); top = Math.max(top, p[1]); };
   if (mass.on && mass.cur) {
     mass.tiers.forEach((t, ti) => {
-      if (!t.cells.size) return;
+      if (tierPoly(ti).length < 3) return;
       const pos = [];
-      tierQuads(ti, F, (q) => { pos.push(...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]); grow(q[0]); grow(q[2]); });
+      tierFaces(ti, F, (a, b, c) => { pos.push(...a, ...b, ...c); grow(a); grow(b); grow(c); });
       const geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
       geo.computeVertexNormals();
@@ -1829,19 +1807,21 @@ function setView(v) {
     if (state.example && step === 1) showExampleHud();
     map.invalidateSize();
   }
+  drawMassLayers();
+  buildTierHandles();
 }
 document.querySelectorAll(".viewtoggle button").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
 $("#basemap").addEventListener("change", schedule3D);
 $("#objBtn").addEventListener("click", () => {
-  if (!mass.on || !mass.cur) return;
-  const F = G.F, out = ["# Metre Grid massing", "# Units: metres. Y is up, X is east, -Z is north.", `# Cell size ${state.cell} m, grid rotation ${state.angle.toFixed(2)} degrees`];
+  if (!mass.on || !mass.cur || typeof THREE === "undefined") return;
+  const F = makeFrame(), out = ["# MaxQ massing", "# Units: metres. Y is up, X is east, -Z is north.", `# Origin at site corner ${r7(F.fromXY(0, 0).lat)}, ${r7(F.fromXY(0, 0).lng)}`];
   const f4 = (v) => (Math.round(v * 1e4) / 1e4).toString();
   let vi = 1;
   mass.tiers.forEach((t, ti) => {
     out.push(`g ${tierLabel(ti).replace(/\s+/g, "_")}`);
-    tierQuads(ti, F, (q) => {
+    tierFaces(ti, F, (...q) => {
       for (const p of q) out.push(`v ${f4(p[0])} ${f4(p[1])} ${f4(p[2])}`);
-      out.push(`f ${vi} ${vi + 1} ${vi + 2} ${vi + 3}`); vi += 4;
+      out.push(`f ${vi} ${vi + 1} ${vi + 2}`); vi += 3;
     });
   });
   download("massing.obj", out.join("\n"), "text/plain");
@@ -1869,8 +1849,7 @@ function fmtGBP(v) {
 }
 function totalGFA() {
   if (!mass.on) return 0;
-  const k2 = state.cell * state.cell;
-  return mass.tiers.reduce((s, t) => s + t.cells.size * k2 * t.floors, 0);
+  return mass.tiers.reduce((s, t, ti) => s + tierArea(ti) * t.floors, 0);
 }
 function totalFloors() { return mass.on ? mass.tiers.reduce((s, t) => s + t.floors, 0) : 0; }
 function siteArea() {
@@ -1960,7 +1939,7 @@ function updateNav() {
   });
 }
 function createMassing() {
-  mass.on = true; mass.tiers = [newTier(4, 3.2, true)]; mass.active = 0;
+  mass.on = true; mass.tiers = [newTier(4, 3.2, null)]; mass.active = 0;
   massSync(); renderTierList();
 }
 function goStep(n) {
@@ -1971,7 +1950,7 @@ function goStep(n) {
   document.querySelectorAll("section[data-step]").forEach((el) => { el.hidden = +el.dataset.step !== n; });
   if (n >= 2 && !mass.on) createMassing();
   setView(n === 1 ? "map" : "3d");
-  buildHandles();
+  buildHandles(); drawMassLayers(); buildTierHandles();
   if (n === 3) renderFinance();
   if (n === 4) prepareSend();
   updateNav();
@@ -2057,7 +2036,7 @@ function emailParts() {
   ];
   if (mass.on) for (let ti = mass.tiers.length - 1; ti >= 0; ti--) {
     const t = mass.tiers[ti];
-    L.push(`  ${tierLabel(ti)}: ${t.floors} floor${t.floors === 1 ? "" : "s"} of ${nf(t.cells.size * k2)} m²`);
+    L.push(`  ${tierLabel(ti)}: ${t.floors} floor${t.floors === 1 ? "" : "s"} of ${nf(tierArea(ti))} m²`);
   }
   L.push("", "INDICATIVE NUMBERS",
     `Sales value £${nf(fin.sale)}/m², build cost £${nf(fin.build)}/m²`,
@@ -2131,45 +2110,21 @@ $("#saveImgBtn").addEventListener("click", () => {
 /* ---------- shareable scheme links ---------- */
 function b64e(s) { return btoa(unescape(encodeURIComponent(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
 function b64d(s) { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return decodeURIComponent(escape(atob(s))); }
-// Cells as rows of runs: "j:i,i+n;j:..."
-function rle(S) {
-  const rows = new Map();
-  for (const k of S) { const [i, j] = pk(k); if (!rows.has(j)) rows.set(j, []); rows.get(j).push(i); }
-  const out = [];
-  for (const [j, xs] of [...rows].sort((a, b) => a[0] - b[0])) {
-    xs.sort((a, b) => a - b);
-    const runs = [];
-    let s = xs[0], p = xs[0];
-    for (let q = 1; q <= xs.length; q++) {
-      if (xs[q] === p + 1) { p = xs[q]; continue; }
-      runs.push(p > s ? s + "+" + (p - s) : String(s));
-      s = p = xs[q];
-    }
-    out.push(j + ":" + runs.join(","));
-  }
-  return out.join(";");
-}
-function unrle(str) {
-  const S = new Set();
-  if (!str) return S;
-  for (const row of str.split(";")) {
-    const [j, runs] = row.split(":");
-    for (const r of (runs || "").split(",")) {
-      const [a, n] = r.split("+");
-      for (let i = +a, end = +a + (+n || 0); i <= end && S.size <= MAX_MASS; i++) S.add(ck(i, +j));
-    }
-  }
-  return S;
-}
 function encodeDesign() {
   return b64e(JSON.stringify({
-    v: 1, p: state.pts.map((p) => [r7(p.lat), r7(p.lng)]), c: state.cell, a: state.angle, u: state.offU, w: state.offV,
+    v: 2, p: state.pts.map((p) => [r7(p.lat), r7(p.lng)]), c: state.cell, a: state.angle, u: state.offU, w: state.offV,
     n: state.anchor, e: state.alignEdge ? 1 : 0,
-    t: mass.on ? mass.tiers.map((t) => [t.floors, t.fh, t.auto ? 1 : 0, t.auto ? "" : rle(t.cells)]) : [],
+    t: mass.on ? mass.tiers.map((t) => [t.floors, t.fh, t.poly ? t.poly.map((q) => [r7(q.lat), r7(q.lng)]) : 0]) : [],
     f: [fin.use, fin.region, fin.sale, fin.build, fin.land],
   }));
 }
 function shareLink() { return location.origin + location.pathname + "#s=" + encodeDesign(); }
+// A saved outline: [[lat, lng], ...] with at least 3 corners, or nothing
+function polyFrom(a) {
+  if (!Array.isArray(a) || a.length < 3) return null;
+  const P = a.filter((q) => Array.isArray(q) && isFinite(+q[0]) && isFinite(+q[1])).map((q) => L.latLng(+q[0], +q[1]));
+  return P.length >= 3 ? P : null;
+}
 function loadFromLink() {
   const m = location.hash.match(/^#s=([\w-]+)/);
   if (!m) return false;
@@ -2181,12 +2136,7 @@ function loadFromLink() {
     cell: clampNum(d.c, 0.1, 100, 1), angle: +d.a || 0, offU: +d.u || 0, offV: +d.w || 0, anchor: d.n | 0, alignEdge: !!d.e,
   });
   if (state.anchor >= state.pts.length) state.anchor = 0;
-  const ref = curRef();
-  mass.tiers = (Array.isArray(d.t) ? d.t : []).map((a) => {
-    const t = newTier(clampInt(a[0], 1, 200, 4), clampNum(a[1], 2, 12, 3.2), !!a[2]);
-    if (!t.auto) { t.src = unrle(a[3]); t.ref = Object.assign({}, ref); }
-    return t;
-  });
+  mass.tiers = (Array.isArray(d.t) ? d.t : []).map((a) => newTier(clampInt(a[0], 1, 200, 4), clampNum(a[1], 2, 12, 3.2), polyFrom(a[2])));
   mass.on = mass.tiers.length > 0; mass.active = 0;
   if (Array.isArray(d.f)) {
     fin.use = FIN[d.f[0]] ? d.f[0] : "residential";
@@ -2216,7 +2166,7 @@ function save() {
         step, fin,
         mass: mass.on ? {
           active: mass.active,
-          tiers: mass.tiers.map((t) => ({ floors: t.floors, fh: t.fh, auto: t.auto, ref: t.auto ? null : t.ref, src: t.auto ? [] : [...t.src] })),
+          tiers: mass.tiers.map((t) => ({ floors: t.floors, fh: t.fh, poly: t.poly ? t.poly.map((q) => [q.lat, q.lng]) : null })),
         } : null,
       }));
     } catch (_) { /* storage unavailable: nothing to keep */ }
@@ -2233,11 +2183,7 @@ function restore() {
   savedStep = clampInt(s.step, 1, 4, 1);
   if (s.mass && Array.isArray(s.mass.tiers) && s.mass.tiers.length) {
     mass.on = true;
-    mass.tiers = s.mass.tiers.map((t) => {
-      const n = newTier(clampInt(t.floors, 1, 200, 3), clampNum(t.fh, 2, 12, 3.5), !!t.auto);
-      if (!n.auto && t.ref && Array.isArray(t.src)) { n.src = new Set(t.src); n.ref = t.ref; }
-      return n;
-    });
+    mass.tiers = s.mass.tiers.map((t) => newTier(clampInt(t.floors, 1, 200, 3), clampNum(t.fh, 2, 12, 3.5), polyFrom(t.poly)));
     mass.active = Math.min(Math.max(0, s.mass.active | 0), mass.tiers.length - 1);
   }
   Object.assign(state, {
